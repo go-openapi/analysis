@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2015-2025 go-swagger maintainers
 // SPDX-License-Identifier: Apache-2.0
 
+// Package replace rewrites elements in a swagger spec with a $ref.
 package replace
 
 import (

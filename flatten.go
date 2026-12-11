@@ -289,7 +289,7 @@ func removeUnusedSinglePass(opts *FlattenOpts) (hasRemoved bool) {
 	return hasRemoved
 }
 
-func importKnownRef(entry sortref.RefRevIdx, refStr, newName string, opts *FlattenOpts) error {
+func importKnownRef(entry sortref.RefRevIdx, newName string, opts *FlattenOpts) error {
 	// rewrite ref with already resolved external ref (useful for cyclical refs):
 	// rewrite external refs to local ones
 
@@ -405,7 +405,7 @@ func importExternalReferences(opts *FlattenOpts) (bool, error) {
 
 		newName := opts.flattenContext.resolved[refStr]
 		if newName != "" {
-			if err := importKnownRef(entry, refStr, newName, opts); err != nil {
+			if err := importKnownRef(entry, newName, opts); err != nil {
 				return false, err
 			}
 
