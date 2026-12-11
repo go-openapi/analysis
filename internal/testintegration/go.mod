@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/go-openapi/analysis v1.0.2
-	github.com/go-openapi/loads v0.25.4
+	github.com/go-openapi/loads v0.25.5
 	github.com/go-openapi/spec v1.0.2
 	github.com/go-openapi/swag/loading v0.29.3
 	github.com/go-openapi/testify/v2 v2.8.2
