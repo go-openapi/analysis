@@ -304,10 +304,10 @@ func compareValueCases() iter.Seq[compareValueCase] {
 func TestCompareFloatValues(t *testing.T) {
 	floatInputs := map[string]struct{ field1, field2 *float64 }{
 		"both null": {nil, nil},
-		"greater":   {floatPointerOf(1.0), floatPointerOf(2.0)},
-		"less":      {floatPointerOf(2.0), floatPointerOf(1.0)},
-		"firstNil":  {nil, floatPointerOf(1.0)},
-		"secondNil": {floatPointerOf(2.0), nil},
+		"greater":   {new(1.0), new(2.0)},
+		"less":      {new(2.0), new(1.0)},
+		"firstNil":  {nil, new(1.0)},
+		"secondNil": {new(2.0), nil},
 	}
 
 	for tc := range compareValueCases() {
@@ -327,10 +327,10 @@ func TestCompareFloatValues(t *testing.T) {
 func TestCompareIntValues(t *testing.T) {
 	intInputs := map[string]struct{ field1, field2 *int64 }{
 		"both null": {nil, nil},
-		"greater":   {intPointerOf(1), intPointerOf(2)},
-		"less":      {intPointerOf(2), intPointerOf(1)},
-		"firstNil":  {nil, intPointerOf(1)},
-		"secondNil": {intPointerOf(2), nil},
+		"greater":   {new(int64(1)), new(int64(2))},
+		"less":      {new(int64(2)), new(int64(1))},
+		"firstNil":  {nil, new(int64(1))},
+		"secondNil": {new(int64(2)), nil},
 	}
 
 	for tc := range compareValueCases() {
@@ -345,14 +345,6 @@ func TestCompareIntValues(t *testing.T) {
 			}
 		})
 	}
-}
-
-func floatPointerOf(f float64) *float64 {
-	return &f
-}
-
-func intPointerOf(f int64) *int64 {
-	return &f
 }
 
 func TestCheckToFromRequired(t *testing.T) {
