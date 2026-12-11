@@ -18,7 +18,7 @@ and validation tooling.
 | `fixer.go` | `FixEmptyResponseDescriptions()` — patches empty response descriptions |
 | `diff/` | `Compare(spec1, spec2)` — compares two specs and reports structural and compatibility changes |
 
-Internal packages live under `internal/` (debug, antest, flatten/{normalize,operations,replace,schutils,sortref}).
+Internal packages live under `internal/` (antest, flatten/{normalize,operations,replace,schutils,sortref}).
 
 ### Key API
 

@@ -26,7 +26,6 @@ See [docs/MAINTAINERS.md](../docs/MAINTAINERS.md) for CI/CD, release process, an
 | `mixin.go` | `Mixin(primary, mixins...)` — merges paths, definitions, parameters, responses, security, tags; returns collision warnings |
 | `fixer.go` | `FixEmptyResponseDescriptions()` — patches empty response descriptions from Go JSON unmarshalling quirks |
 | `errors.go` | Sentinel errors (`ErrAnalysis`, `ErrNoSchema`) and error factory functions |
-| `debug.go` | Debug logger wired to `SWAGGER_DEBUG` env var |
 
 ### `diff/` package
 
@@ -43,7 +42,6 @@ See [docs/MAINTAINERS.md](../docs/MAINTAINERS.md) for CI/CD, release process, an
 
 | Package | Contents |
 |---------|----------|
-| `internal/debug` | `GetLogger()` — conditional debug logging |
 | `internal/antest` | Test helpers: `LoadSpec()`, `LoadOrFail()`, `AsJSON()`, `LongTestsEnabled()` |
 | `internal/flatten/normalize` | `RebaseRef()`, `Path()` — canonical ref rebasing |
 | `internal/flatten/operations` | `OpRef`, `GatherOperations()`, `AllOpRefsByRef()` |
