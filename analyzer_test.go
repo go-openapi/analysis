@@ -603,6 +603,28 @@ func TestAnalyzer_SafeParamsFor(t *testing.T) {
 	assert.StringContainsT(t, strings.Join(e, ","), `invalid reference: "#/definitions/sample_info/properties/sids"`)
 }
 
+func TestAnalyzer_ParamsForMissingOperation(t *testing.T) {
+	t.Parallel()
+
+	s := prepareTestParamsValid()
+	require.NotNil(t, s)
+
+	t.Run("should return the params of an operation that exists", func(t *testing.T) {
+		assert.NotEmpty(t, s.ParamsFor("GET", "/items"))
+	})
+
+	t.Run("should return no params for a method the path does not have", func(t *testing.T) {
+		// the path exists with GET only: its path-level params do not apply to POST
+		assert.NotPanics(t, func() {
+			assert.Empty(t, s.ParamsFor("POST", "/items"))
+		})
+	})
+
+	t.Run("should return no params for a path the spec does not have", func(t *testing.T) {
+		assert.Empty(t, s.ParamsFor("GET", "/missing"))
+	})
+}
+
 func TestAnalyzer_ParamsFor(t *testing.T) {
 	t.Parallel()
 
