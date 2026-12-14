@@ -1,0 +1,14 @@
+NON-BREAKING CHANGES:
+=====================
+/added:get -> default - Response - Body<string> - Added response
+/changed:get -> default - Response - Body<object>.code<string> - Narrowed type - string -> boolean
+
+NON-BREAKING CHANGES WITH WARNING:
+==================================
+/changed:get -> default - Response - Body<object>.x-level - Changed Extension Value
+
+BREAKING CHANGES:
+=================
+/changed:get -> default - Response - Headers.X-Gone<string> - Deleted response header
+/deleted:get -> default - Response - Body<string> - Deleted response
+compatibility test FAILED: 2 breaking changes detected
