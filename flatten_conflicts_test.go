@@ -4,7 +4,10 @@
 package analysis
 
 import (
+	"bytes"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -141,6 +144,28 @@ func TestFlatten_RemoteContainerConflicts(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An OAIGen name remains when the name built from the place of the schema is already taken.
+func TestFlatten_LastResortOAIGen(t *testing.T) {
+	var logCapture bytes.Buffer
+	log.SetOutput(&logCapture)
+	defer log.SetOutput(os.Stdout)
+
+	bp := filepath.Join("testdata", "oaigen", "conflicts", "last-resort.yaml")
+	sp := antest.LoadOrFail(t, bp)
+	require.NoError(t, Flatten(FlattenOpts{Spec: New(sp), BasePath: bp, Minimal: true, Verbose: true}))
+
+	require.Len(t, sp.Definitions, 3)
+	assert.MapContainsT(t, sp.Definitions["Pet"].Properties, "local")
+	assert.MapContainsT(t, sp.Definitions["getAOKBody"].Properties, "local")
+
+	const name = "getAOKBodyOAIGen"
+	assertType(t, sp.Definitions[name], "integer")
+	assert.EqualT(t, "#/definitions/"+name, refOf(*responseSchema(t, sp, "/a")))
+	assert.EqualT(t, "#/definitions/"+name, refOf(*responseSchema(t, sp, "/b")))
+
+	assert.StringContainsT(t, logCapture.String(), "warning: duplicate flattened definition name resolved as "+name)
 }
 
 func flattenConflicts(t *testing.T, fixture string, minimal bool) *spec.Swagger {

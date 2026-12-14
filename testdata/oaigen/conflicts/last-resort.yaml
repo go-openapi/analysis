@@ -1,0 +1,28 @@
+swagger: "2.0"
+info: {title: a name conflict that ends up with an OAIGen name, version: "1.0"}
+# The remote "pet" conflicts with "Pet", so flatten names it after its first use: "getAOKBody".
+# This name is already taken too: only the OAIGen name is left.
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: first use, gives its name to the schema
+          schema: {$ref: "remote.yaml#/definitions/pet"}
+  /b:
+    get:
+      operationId: getB
+      responses:
+        200:
+          description: second use, so the schema is not simply inlined
+          schema: {$ref: "remote.yaml#/definitions/pet"}
+definitions:
+  Pet:
+    type: object
+    properties:
+      local: {type: string}
+  getAOKBody:
+    type: object
+    properties:
+      local: {type: string}
