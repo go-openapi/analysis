@@ -1,0 +1,27 @@
+swagger: "2.0"
+info: {title: an OAIGen name on a schema with an x-go-name extension, version: "1.0"}
+# Same as last-resort.yaml, but the remote schema has an x-go-name.
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: first use, gives its name to the schema
+          schema: {$ref: "remote.yaml#/definitions/named"}
+  /b:
+    get:
+      operationId: getB
+      responses:
+        200:
+          description: second use, so the schema is not simply inlined
+          schema: {$ref: "remote.yaml#/definitions/named"}
+definitions:
+  Named:
+    type: object
+    properties:
+      local: {type: string}
+  getAOKBody:
+    type: object
+    properties:
+      local: {type: string}

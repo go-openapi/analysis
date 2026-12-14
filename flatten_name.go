@@ -5,11 +5,11 @@ package analysis
 
 import (
 	"fmt"
-	"net/url"
 	"path"
 	"sort"
 	"strings"
 
+	"github.com/go-openapi/analysis/internal/flatten/normalize"
 	"github.com/go-openapi/analysis/internal/flatten/operations"
 	"github.com/go-openapi/analysis/internal/flatten/replace"
 	"github.com/go-openapi/analysis/internal/flatten/schutils"
@@ -32,16 +32,6 @@ type movedSchema struct {
 	from, to string // JSON pointers
 }
 
-// unescapePointer removes the URL escaping that [spec.Ref] adds to a pointer, e.g. for "{}" in a path.
-func unescapePointer(pointer string) string {
-	unescaped, err := url.PathUnescape(pointer)
-	if err != nil {
-		return pointer
-	}
-
-	return unescaped
-}
-
 // Name yields a new name for the inline schema.
 func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *AnalyzedSchema) error {
 	parts := sortref.KeyParts(key)
@@ -52,19 +42,25 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 
 		// create unique name
 		mangle := mangler(isn.opts)
-		newName, isOAIGen := uniqifyName(isn.Spec.Definitions, mangle(name))
+		wanted := normalize.UnescapePointer(mangle(name)) // key may come from a $ref: with KeepNames, the name is still URL-escaped
+		newName, isOAIGen := uniqifyName(isn.Spec.Definitions, wanted)
 
 		// clone schema
 		sch := schutils.Clone(schema)
 
 		// replace values on schema
 		if err := replace.RewriteSchemaToRef(isn.Spec, key,
-			spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
+			normalize.PointerRef(path.Join(definitionsPath, newName))); err != nil {
 			return ErrInlineDefinition(newName, err)
 		}
 
 		// NOTE: this extension is currently not used by go-swagger (provided for information only)
 		sch.AddExtension("x-go-gen-location", GenLocation(parts))
+
+		isn.flattenContext.moveConflicts(key, path.Join(definitionsPath, newName))
+		if isOAIGen {
+			isn.flattenContext.addConflict(isn.Spec.Definitions, wanted, newName, "")
+		}
 
 		// save cloned schema to definitions
 		schutils.Save(isn.Spec, newName, sch)
@@ -98,7 +94,7 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 
 			// rewrite $ref to the new target
 			if err := replace.UpdateRef(isn.Spec, k,
-				spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
+				normalize.PointerRef(path.Join(definitionsPath, newName))); err != nil {
 				return err
 			}
 		}
@@ -130,7 +126,7 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 // relocate returns the pointer to use in place of pointer, when it goes through a schema that has moved to a definition.
 func (isn *InlineSchemaNamer) relocate(pointer string) string {
 	for _, m := range isn.moved {
-		if inner, isInner := strings.CutPrefix(unescapePointer(pointer), unescapePointer(m.from)+"/"); isInner {
+		if inner, isInner := strings.CutPrefix(normalize.UnescapePointer(pointer), normalize.UnescapePointer(m.from)+"/"); isInner {
 			pointer = m.to + "/" + inner
 		}
 	}

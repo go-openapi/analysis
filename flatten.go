@@ -4,7 +4,6 @@
 package analysis
 
 import (
-	"log"
 	"maps"
 	"path"
 	"slices"
@@ -57,6 +56,9 @@ type context struct {
 	newRefs  map[string]*newRef
 	warnings []string
 	resolved map[string]string
+
+	conflicts []*nameConflict // in the order they were found
+	removed   []string        // names of the unused definitions removed
 }
 
 func newContext() *context {
@@ -135,6 +137,7 @@ func (c *context) isInsideOAIGen(pointer string) bool {
 //   - Minimal: stops flattening after minimal $ref processing, leaving schema constructs untouched
 //   - Expand: expand all $ref's in the document (inoperant if Minimal set to true)
 //   - Verbose: croaks about name conflicts detected
+//   - OnDiagnostic: receives a [Diagnostic] for each name conflict, removed definition or $ref to something else than a schema
 //   - RemoveUnused: removes unused parameters, responses and definitions after expansion/flattening
 //
 // NOTE: expansion removes all $ref save circular $ref, which remain in place
@@ -196,8 +199,8 @@ func Flatten(opts FlattenOpts) error {
 		removeUnused(&opts)
 	}
 
-	// 8. Issue warning notifications, if any
-	opts.croak()
+	// 8. Report diagnostics, if any
+	opts.report()
 
 	// TODO: simplify known schema patterns to flat objects with properties
 	// examples:
@@ -310,25 +313,23 @@ func removeUnused(opts *FlattenOpts) {
 }
 
 func removeUnusedSinglePass(opts *FlattenOpts) (hasRemoved bool) {
-	expected := make(map[string]struct{})
-	for k := range opts.Swagger().Definitions {
-		expected[path.Join(definitionsPath, jsonpointer.Escape(k))] = struct{}{}
+	unused := make(map[string]string, len(opts.Swagger().Definitions)) // names by pointer
+	for name := range opts.Swagger().Definitions {
+		unused[path.Join(definitionsPath, jsonpointer.Escape(name))] = name
 	}
 
-	for _, k := range opts.Spec.AllDefinitionReferences() {
-		delete(expected, k)
+	for _, ref := range opts.Spec.AllDefinitionReferences() {
+		delete(unused, normalize.UnescapePointer(ref))
 	}
 
 	for _, ref := range opts.Spec.references.unmappedRefs {
-		delete(expected, ref.String())
+		delete(unused, normalize.UnescapePointer(ref.String()))
 	}
 
-	for k := range expected {
+	for _, name := range unused {
 		hasRemoved = true
-		if opts.Verbose {
-			log.Printf("info: removing unused definition: %s", path.Base(k))
-		}
-		delete(opts.Swagger().Definitions, path.Base(k))
+		opts.flattenContext.removed = append(opts.flattenContext.removed, name)
+		delete(opts.Swagger().Definitions, name)
 	}
 
 	opts.Spec.reload() // re-analyze
@@ -341,7 +342,7 @@ func importKnownRef(entry sortref.RefRevIdx, newName string, opts *FlattenOpts) 
 	// rewrite external refs to local ones
 
 	for _, key := range entry.Keys {
-		if err := replace.UpdateRef(opts.Swagger(), key, spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
+		if err := replace.UpdateRef(opts.Swagger(), key, normalize.PointerRef(path.Join(definitionsPath, newName))); err != nil {
 			return err
 		}
 	}
@@ -372,21 +373,25 @@ func importNewRef(entry sortref.RefRevIdx, refStr string, opts *FlattenOpts) err
 	// now rewrite those refs with rebase
 	for _, refs := range []map[string]spec.Ref{partialAnalyzer.references.allRefs, partialAnalyzer.references.unmappedRefs} {
 		for key, ref := range refs {
-			if err := replace.UpdateRef(sch, key, spec.MustCreateRef(normalize.RebaseRef(entry.Ref.String(), ref.String()))); err != nil {
+			if err := replace.UpdateRef(sch, key, normalize.PointerRef(normalize.RebaseRef(entry.Ref.String(), ref.String()))); err != nil {
 				return ErrRewriteRef(key, entry.Ref.String(), err)
 			}
 		}
 	}
 
 	// generate a unique name - isOAIGen means that a naming conflict was resolved by changing the name
-	newName, isOAIGen = uniqifyName(opts.Swagger().Definitions, nameFromRef(entry.Ref, opts))
+	wanted := nameFromRef(entry.Ref, opts)
+	newName, isOAIGen = uniqifyName(opts.Swagger().Definitions, wanted)
+	if isOAIGen {
+		opts.flattenContext.addConflict(opts.Swagger().Definitions, wanted, newName, opts.shortRef(refStr))
+	}
 
 	opts.flattenContext.resolved[refStr] = newName
 
 	// rewrite the external refs to local ones
 	for _, key := range entry.Keys {
 		if err := replace.UpdateRef(opts.Swagger(), key,
-			spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
+			normalize.PointerRef(path.Join(definitionsPath, newName))); err != nil {
 			return err
 		}
 
@@ -471,7 +476,7 @@ func importExternalReferences(opts *FlattenOpts) (bool, error) {
 
 		// update tracking with resolved schemas
 		if r.schema.Ref.String() != "" {
-			ref := spec.MustCreateRef(r.path)
+			ref := normalize.PointerRef(r.path)
 			sch, err := spec.ResolveRefWithBase(opts.Swagger(), &ref, opts.ExpandOpts(false))
 			if err != nil {
 				return false, ErrResolveSchema(err)
@@ -491,7 +496,7 @@ func importExternalReferences(opts *FlattenOpts) (bool, error) {
 
 		// indirect ref
 		r.newName = path.Base(k)
-		r.schema = spec.RefSchema(r.path)
+		r.schema = &spec.Schema{SchemaProps: spec.SchemaProps{Ref: normalize.PointerRef(r.path)}}
 		r.path = k
 		r.isOAIGen = strings.Contains(k, "OAIGen")
 	}
@@ -636,7 +641,7 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 	// rewrite other parents to point to first parent
 	if len(pr) > 1 { //nolint:nestif // should be refactored at a later time
 		for _, p := range pr[1:] {
-			replacingRef := spec.MustCreateRef(pr[0])
+			replacingRef := normalize.PointerRef(pr[0])
 
 			// set complex when replacing ref is an anonymous jsonpointer: further processing may be required
 			replacedWithComplex = replacedWithComplex || path.Dir(replacingRef.String()) != definitionsPath
@@ -671,6 +676,7 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 
 	// remove OAIGen definition
 	delete(opts.Swagger().Definitions, path.Base(r.path))
+	opts.flattenContext.moveConflicts(r.path, pr[0])
 
 	// rewrite the remaining $refs: the ones inside the schema when it refers to itself, and the pointers inside the definition
 	hasMoved, err := moveRefs(opts.Swagger(), New(opts.Swagger()).references.allRefs, r.path, pr[0])
@@ -736,10 +742,7 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 //
 // It returns true when it rewrote some $ref: these may be JSON pointers to anonymous schemas, to be resolved by [namePointers].
 func moveRefs(sp *spec.Swagger, refs map[string]spec.Ref, from, to string) (bool, error) {
-	fromRef, err := spec.NewRef(from) // same escaping as the $refs to compare
-	if err != nil {
-		return false, err
-	}
+	fromRef := normalize.PointerRef(from) // same escaping as the $refs to compare
 	fromPointer := fromRef.String()
 
 	moved := false
@@ -749,11 +752,7 @@ func moveRefs(sp *spec.Swagger, refs map[string]spec.Ref, from, to string) (bool
 			continue
 		}
 
-		newRef, err := spec.NewRef(to + inner)
-		if err != nil {
-			return false, err
-		}
-
+		newRef := normalize.PointerRef(to + inner)
 		if err := replace.UpdateRef(sp, key, newRef); err != nil {
 			return false, err
 		}
@@ -810,7 +809,7 @@ func namePointers(opts *FlattenOpts) error {
 		key = namer.relocate(key)
 		if pointer := v.Ref.String(); v.Ref.HasFragmentOnly {
 			if relocated := namer.relocate(pointer); relocated != pointer {
-				v.Ref = spec.MustCreateRef(relocated)
+				v.Ref = normalize.PointerRef(relocated)
 			}
 		}
 

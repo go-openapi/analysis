@@ -1,0 +1,36 @@
+swagger: "2.0"
+info: {title: names and paths with a percent sign that is not a URL escape, version: "1.0"}
+paths:
+  /discount/50%/{id}:
+    get:
+      operationId: getDiscount
+      responses:
+        200:
+          description: an inline schema with properties, which full mode moves to a definition
+          schema:
+            type: object
+            properties:
+              total: {$ref: "#/definitions/100%25"}
+  /other:
+    get:
+      operationId: getOther
+      responses:
+        200:
+          description: a pointer to an inline schema, which Flatten moves to a definition
+          schema: {$ref: "#/definitions/100%25/properties/50%25%20off"}
+  /remote:
+    get:
+      operationId: getRemote
+      responses:
+        200:
+          description: a remote schema, with a $ref to another remote schema
+          schema: {$ref: "percent-remote.yaml#/definitions/20%25"}
+definitions:
+  100%:
+    type: object
+    properties:
+      50% off:
+        type: object
+        properties:
+          local: {type: string}
+  unused%: {type: object}
