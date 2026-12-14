@@ -4,7 +4,6 @@
 package analysis
 
 import (
-	"log"
 	"maps"
 	"path"
 	"slices"
@@ -57,6 +56,9 @@ type context struct {
 	newRefs  map[string]*newRef
 	warnings []string
 	resolved map[string]string
+
+	conflicts []*nameConflict // in the order they were found
+	removed   []string        // names of the unused definitions removed
 }
 
 func newContext() *context {
@@ -135,6 +137,7 @@ func (c *context) isInsideOAIGen(pointer string) bool {
 //   - Minimal: stops flattening after minimal $ref processing, leaving schema constructs untouched
 //   - Expand: expand all $ref's in the document (inoperant if Minimal set to true)
 //   - Verbose: croaks about name conflicts detected
+//   - OnDiagnostic: receives a [Diagnostic] for each name conflict, removed definition or $ref to something else than a schema
 //   - RemoveUnused: removes unused parameters, responses and definitions after expansion/flattening
 //
 // NOTE: expansion removes all $ref save circular $ref, which remain in place
@@ -196,8 +199,8 @@ func Flatten(opts FlattenOpts) error {
 		removeUnused(&opts)
 	}
 
-	// 8. Issue warning notifications, if any
-	opts.croak()
+	// 8. Report diagnostics, if any
+	opts.report()
 
 	// TODO: simplify known schema patterns to flat objects with properties
 	// examples:
@@ -325,9 +328,7 @@ func removeUnusedSinglePass(opts *FlattenOpts) (hasRemoved bool) {
 
 	for k := range expected {
 		hasRemoved = true
-		if opts.Verbose {
-			log.Printf("info: removing unused definition: %s", path.Base(k))
-		}
+		opts.flattenContext.removed = append(opts.flattenContext.removed, path.Base(k))
 		delete(opts.Swagger().Definitions, path.Base(k))
 	}
 
@@ -379,7 +380,11 @@ func importNewRef(entry sortref.RefRevIdx, refStr string, opts *FlattenOpts) err
 	}
 
 	// generate a unique name - isOAIGen means that a naming conflict was resolved by changing the name
-	newName, isOAIGen = uniqifyName(opts.Swagger().Definitions, nameFromRef(entry.Ref, opts))
+	wanted := nameFromRef(entry.Ref, opts)
+	newName, isOAIGen = uniqifyName(opts.Swagger().Definitions, wanted)
+	if isOAIGen {
+		opts.flattenContext.addConflict(opts.Swagger().Definitions, wanted, newName, opts.shortRef(refStr))
+	}
 
 	opts.flattenContext.resolved[refStr] = newName
 
@@ -671,6 +676,7 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 
 	// remove OAIGen definition
 	delete(opts.Swagger().Definitions, path.Base(r.path))
+	opts.flattenContext.moveConflicts(r.path, pr[0])
 
 	// rewrite the remaining $refs: the ones inside the schema when it refers to itself, and the pointers inside the definition
 	hasMoved, err := moveRefs(opts.Swagger(), New(opts.Swagger()).references.allRefs, r.path, pr[0])

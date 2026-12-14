@@ -52,7 +52,8 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 
 		// create unique name
 		mangle := mangler(isn.opts)
-		newName, isOAIGen := uniqifyName(isn.Spec.Definitions, mangle(name))
+		wanted := mangle(name)
+		newName, isOAIGen := uniqifyName(isn.Spec.Definitions, wanted)
 
 		// clone schema
 		sch := schutils.Clone(schema)
@@ -65,6 +66,11 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 
 		// NOTE: this extension is currently not used by go-swagger (provided for information only)
 		sch.AddExtension("x-go-gen-location", GenLocation(parts))
+
+		isn.flattenContext.moveConflicts(key, path.Join(definitionsPath, newName))
+		if isOAIGen {
+			isn.flattenContext.addConflict(isn.Spec.Definitions, wanted, newName, "")
+		}
 
 		// save cloned schema to definitions
 		schutils.Save(isn.Spec, newName, sch)

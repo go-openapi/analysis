@@ -50,3 +50,8 @@ definitions:
   dict:
     type: object
     additionalProperties: {$ref: "#/definitions/list"}
+  named:
+    type: object
+    x-go-name: RemotePet
+    properties:
+      remote: {type: integer}
