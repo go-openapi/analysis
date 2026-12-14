@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/go-openapi/analysis/internal/flatten/normalize"
 	"github.com/go-openapi/jsonpointer"
 	"github.com/go-openapi/spec"
 )
@@ -74,7 +75,7 @@ func (c *context) moveConflicts(from, to string) {
 		return
 	}
 
-	from, to = unescapePointer(from), unescapePointer(to)
+	from, to = normalize.UnescapePointer(from), normalize.UnescapePointer(to)
 	for _, conflict := range c.conflicts {
 		if inner, found := strings.CutPrefix(conflict.location, from); found && (inner == "" || inner[0] == '/') {
 			conflict.location = to + inner

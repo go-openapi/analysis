@@ -1,0 +1,9 @@
+definitions:
+  20%:
+    type: object
+    properties:
+      other: {$ref: "#/definitions/30%25"}
+  30%:
+    type: object
+    properties:
+      remote: {type: string}

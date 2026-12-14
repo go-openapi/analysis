@@ -319,11 +319,11 @@ func removeUnusedSinglePass(opts *FlattenOpts) (hasRemoved bool) {
 	}
 
 	for _, ref := range opts.Spec.AllDefinitionReferences() {
-		delete(unused, unescapePointer(ref))
+		delete(unused, normalize.UnescapePointer(ref))
 	}
 
 	for _, ref := range opts.Spec.references.unmappedRefs {
-		delete(unused, unescapePointer(ref.String()))
+		delete(unused, normalize.UnescapePointer(ref.String()))
 	}
 
 	for _, name := range unused {
@@ -342,7 +342,7 @@ func importKnownRef(entry sortref.RefRevIdx, newName string, opts *FlattenOpts) 
 	// rewrite external refs to local ones
 
 	for _, key := range entry.Keys {
-		if err := replace.UpdateRef(opts.Swagger(), key, spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
+		if err := replace.UpdateRef(opts.Swagger(), key, normalize.PointerRef(path.Join(definitionsPath, newName))); err != nil {
 			return err
 		}
 	}
@@ -373,7 +373,7 @@ func importNewRef(entry sortref.RefRevIdx, refStr string, opts *FlattenOpts) err
 	// now rewrite those refs with rebase
 	for _, refs := range []map[string]spec.Ref{partialAnalyzer.references.allRefs, partialAnalyzer.references.unmappedRefs} {
 		for key, ref := range refs {
-			if err := replace.UpdateRef(sch, key, spec.MustCreateRef(normalize.RebaseRef(entry.Ref.String(), ref.String()))); err != nil {
+			if err := replace.UpdateRef(sch, key, normalize.PointerRef(normalize.RebaseRef(entry.Ref.String(), ref.String()))); err != nil {
 				return ErrRewriteRef(key, entry.Ref.String(), err)
 			}
 		}
@@ -391,7 +391,7 @@ func importNewRef(entry sortref.RefRevIdx, refStr string, opts *FlattenOpts) err
 	// rewrite the external refs to local ones
 	for _, key := range entry.Keys {
 		if err := replace.UpdateRef(opts.Swagger(), key,
-			spec.MustCreateRef(path.Join(definitionsPath, newName))); err != nil {
+			normalize.PointerRef(path.Join(definitionsPath, newName))); err != nil {
 			return err
 		}
 
@@ -476,7 +476,7 @@ func importExternalReferences(opts *FlattenOpts) (bool, error) {
 
 		// update tracking with resolved schemas
 		if r.schema.Ref.String() != "" {
-			ref := spec.MustCreateRef(r.path)
+			ref := normalize.PointerRef(r.path)
 			sch, err := spec.ResolveRefWithBase(opts.Swagger(), &ref, opts.ExpandOpts(false))
 			if err != nil {
 				return false, ErrResolveSchema(err)
@@ -496,7 +496,7 @@ func importExternalReferences(opts *FlattenOpts) (bool, error) {
 
 		// indirect ref
 		r.newName = path.Base(k)
-		r.schema = spec.RefSchema(r.path)
+		r.schema = &spec.Schema{SchemaProps: spec.SchemaProps{Ref: normalize.PointerRef(r.path)}}
 		r.path = k
 		r.isOAIGen = strings.Contains(k, "OAIGen")
 	}
@@ -641,7 +641,7 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 	// rewrite other parents to point to first parent
 	if len(pr) > 1 { //nolint:nestif // should be refactored at a later time
 		for _, p := range pr[1:] {
-			replacingRef := spec.MustCreateRef(pr[0])
+			replacingRef := normalize.PointerRef(pr[0])
 
 			// set complex when replacing ref is an anonymous jsonpointer: further processing may be required
 			replacedWithComplex = replacedWithComplex || path.Dir(replacingRef.String()) != definitionsPath
@@ -742,10 +742,7 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 //
 // It returns true when it rewrote some $ref: these may be JSON pointers to anonymous schemas, to be resolved by [namePointers].
 func moveRefs(sp *spec.Swagger, refs map[string]spec.Ref, from, to string) (bool, error) {
-	fromRef, err := spec.NewRef(from) // same escaping as the $refs to compare
-	if err != nil {
-		return false, err
-	}
+	fromRef := normalize.PointerRef(from) // same escaping as the $refs to compare
 	fromPointer := fromRef.String()
 
 	moved := false
@@ -755,11 +752,7 @@ func moveRefs(sp *spec.Swagger, refs map[string]spec.Ref, from, to string) (bool
 			continue
 		}
 
-		newRef, err := spec.NewRef(to + inner)
-		if err != nil {
-			return false, err
-		}
-
+		newRef := normalize.PointerRef(to + inner)
 		if err := replace.UpdateRef(sp, key, newRef); err != nil {
 			return false, err
 		}
@@ -816,7 +809,7 @@ func namePointers(opts *FlattenOpts) error {
 		key = namer.relocate(key)
 		if pointer := v.Ref.String(); v.Ref.HasFragmentOnly {
 			if relocated := namer.relocate(pointer); relocated != pointer {
-				v.Ref = spec.MustCreateRef(relocated)
+				v.Ref = normalize.PointerRef(relocated)
 			}
 		}
 
