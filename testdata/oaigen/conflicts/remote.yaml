@@ -1,0 +1,52 @@
+definitions:
+  pet:
+    type: object
+    properties:
+      remote: {type: integer}
+      parent: {$ref: "#/definitions/pet"}
+      children:
+        type: array
+        items: {$ref: "#/definitions/pet"}
+  owner:
+    type: object
+    properties:
+      remote: {type: integer}
+      dog: {$ref: "#/definitions/dog"}
+  dog:
+    type: object
+    properties:
+      remote: {type: boolean}
+      owner: {$ref: "#/definitions/owner"}
+  inner:
+    type: object
+    properties:
+      remote: {type: integer}
+  outer:
+    type: object
+    properties:
+      remote: {type: boolean}
+      inner: {$ref: "#/definitions/inner"}
+  entry:
+    type: object
+    properties:
+      remote: {type: number}
+      next: {$ref: "#/definitions/chain"}
+  chain:
+    type: object
+    properties:
+      remote: {type: integer}
+      next: {$ref: "#/definitions/ring"}
+  ring:
+    type: object
+    properties:
+      remote: {type: boolean}
+      next: {$ref: "#/definitions/chain"}
+  nested:
+    type: array
+    items: {$ref: "#/definitions/nested"}
+  list:
+    type: array
+    items: {$ref: "#/definitions/dict"}
+  dict:
+    type: object
+    additionalProperties: {$ref: "#/definitions/list"}

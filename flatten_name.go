@@ -5,6 +5,7 @@ package analysis
 
 import (
 	"fmt"
+	"net/url"
 	"path"
 	"sort"
 	"strings"
@@ -23,6 +24,22 @@ type InlineSchemaNamer struct {
 	Operations     map[string]operations.OpRef
 	flattenContext *context
 	opts           *FlattenOpts
+	moved          []movedSchema // schemas moved to definitions, in order
+}
+
+// movedSchema tells where an inline schema went.
+type movedSchema struct {
+	from, to string // JSON pointers
+}
+
+// unescapePointer removes the URL escaping that [spec.Ref] adds to a pointer, e.g. for "{}" in a path.
+func unescapePointer(pointer string) string {
+	unescaped, err := url.PathUnescape(pointer)
+	if err != nil {
+		return pointer
+	}
+
+	return unescaped
 }
 
 // Name yields a new name for the inline schema.
@@ -46,11 +63,25 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 			return ErrInlineDefinition(newName, err)
 		}
 
+		// NOTE: this extension is currently not used by go-swagger (provided for information only)
+		sch.AddExtension("x-go-gen-location", GenLocation(parts))
+
+		// save cloned schema to definitions
+		schutils.Save(isn.Spec, newName, sch)
+
+		an := New(isn.Spec)
+
+		// rewrite any $ref pointing to this schema or inside it: inner pointers don't resolve through the new $ref
+		newPath := path.Join(definitionsPath, newName)
+		if _, err := moveRefs(isn.Spec, an.references.allRefs, key, newPath); err != nil {
+			return err
+		}
+		isn.moved = append(isn.moved, movedSchema{from: key, to: newPath})
+
 		// rewrite any dependent $ref pointing to this place,
 		// when not already pointing to a top-level definition.
 		//
 		// NOTE: this is important if such referers use arbitrary JSON pointers.
-		an := New(isn.Spec)
 		for k, v := range an.references.allRefs {
 			r, erd := replace.DeepestRef(isn.opts.Swagger(), isn.opts.ExpandOpts(false), v)
 			if erd != nil {
@@ -71,12 +102,6 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 				return err
 			}
 		}
-
-		// NOTE: this extension is currently not used by go-swagger (provided for information only)
-		sch.AddExtension("x-go-gen-location", GenLocation(parts))
-
-		// save cloned schema to definitions
-		schutils.Save(isn.Spec, newName, sch)
 
 		// keep track of created refs
 		if isn.flattenContext == nil {
@@ -100,6 +125,17 @@ func (isn *InlineSchemaNamer) Name(key string, schema *spec.Schema, aschema *Ana
 	}
 
 	return nil
+}
+
+// relocate returns the pointer to use in place of pointer, when it goes through a schema that has moved to a definition.
+func (isn *InlineSchemaNamer) relocate(pointer string) string {
+	for _, m := range isn.moved {
+		if inner, isInner := strings.CutPrefix(unescapePointer(pointer), unescapePointer(m.from)+"/"); isInner {
+			pointer = m.to + "/" + inner
+		}
+	}
+
+	return pointer
 }
 
 // uniqifyName yields a unique name for a definition.

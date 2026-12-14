@@ -20,7 +20,12 @@ import (
 	"github.com/go-openapi/spec"
 )
 
-const definitionsPath = "#/definitions"
+const (
+	definitionsPath = "#/definitions"
+
+	// maxStripPasses caps the number of passes to resolve pointers and name conflicts. A few passes are usually enough.
+	maxStripPasses = 100
+)
 
 // newRef stores information about refs created during the flattening process.
 type newRef struct {
@@ -31,6 +36,20 @@ type newRef struct {
 	resolved bool
 	schema   *spec.Schema
 	parents  []string
+}
+
+// outerParents returns the parents that are not inside the definition itself.
+//
+// A definition with a $ref to itself is one of its own parents.
+func (r *newRef) outerParents() []string {
+	outer := make([]string, 0, len(r.parents))
+	for _, parent := range r.parents {
+		if !strings.HasPrefix(parent, r.path+"/") {
+			outer = append(outer, parent)
+		}
+	}
+
+	return outer
 }
 
 // context stores intermediary results from flatten.
@@ -46,6 +65,34 @@ func newContext() *context {
 		warnings: make([]string, 0),
 		resolved: make(map[string]string, allocMediumMap),
 	}
+}
+
+// sortParents sorts parents in hierarchical then lexicographical order.
+//
+// Parents inside an OAIGen definition come last: a schema inlined there could get a name built from this temporary name.
+func (c *context) sortParents(parents []string) []string {
+	sorted := make([]string, 0, len(parents))
+	var last []string
+	for _, parent := range sortref.TopmostFirst(parents) {
+		if c.isInsideOAIGen(parent) {
+			last = append(last, parent)
+
+			continue
+		}
+		sorted = append(sorted, parent)
+	}
+
+	return append(sorted, last...)
+}
+
+func (c *context) isInsideOAIGen(pointer string) bool {
+	for _, r := range c.newRefs {
+		if r.isOAIGen && path.Dir(r.path) == definitionsPath && strings.HasPrefix(pointer, r.path+"/") {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Flatten an analyzed spec and produce a self-contained spec bundle.
@@ -467,7 +514,11 @@ func stripPointersAndOAIGen(opts *FlattenOpts) error {
 	}
 
 	// iterate as pointer or OAIGen resolution may introduce inline schemas or pointers
-	for hasIntroducedPointerOrInline {
+	for pass := 1; hasIntroducedPointerOrInline; pass++ {
+		if pass > maxStripPasses {
+			return ErrTooManyPasses(maxStripPasses)
+		}
+
 		if !opts.Minimal {
 			opts.Spec.reload() // re-analyze
 			if err := nameInlinedSchemas(opts); err != nil {
@@ -496,6 +547,8 @@ func stripPointersAndOAIGen(opts *FlattenOpts) error {
 //   - there is a conflict with multiple parents: merge OAIGen in first parent, the rewrite other parents to point to
 //     the first parent.
 //
+// A definition that refers to itself is inlined in its first parent outside of this definition.
+//
 // This function returns true whenever it re-inlined a complex schema, so the caller may chose to iterate
 // pointer and name resolution again.
 func stripOAIGen(opts *FlattenOpts) (bool, error) {
@@ -519,7 +572,12 @@ func stripOAIGen(opts *FlattenOpts) (bool, error) {
 
 	for _, k := range sortedKeys {
 		r := opts.flattenContext.newRefs[k]
-		if !r.isOAIGen || len(r.parents) == 0 {
+		if !r.isOAIGen || len(r.outerParents()) == 0 {
+			continue
+		}
+
+		if path.Dir(r.path) != definitionsPath {
+			// a place inside an OAIGen definition, not a definition: namePointers resolves the $refs to this place
 			continue
 		}
 
@@ -536,20 +594,21 @@ func stripOAIGen(opts *FlattenOpts) (bool, error) {
 	return replacedWithComplex, nil
 }
 
-// updateRefParents updates all parents of an updated $ref.
+// updateRefParents finds all parents of an updated $ref.
+//
+// Parents found by a previous pass are dropped: they may have moved since then.
 func updateRefParents(allRefs map[string]spec.Ref, r *newRef) {
 	if !r.isOAIGen || r.resolved { // bail on already resolved entries (avoid looping)
 		return
 	}
+
+	r.parents = r.parents[:0]
 	for k, v := range allRefs {
 		if r.path != v.String() {
 			continue
 		}
 
-		found := slices.Contains(r.parents, k)
-		if !found {
-			r.parents = append(r.parents, k)
-		}
+		r.parents = append(r.parents, k)
 	}
 }
 
@@ -557,9 +616,12 @@ func updateRefParents(allRefs map[string]spec.Ref, r *newRef) {
 func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 	replacedWithComplex := false
 
-	pr := sortref.TopmostFirst(r.parents)
+	pr := opts.flattenContext.sortParents(r.outerParents())
 
-	// rewrite first parent schema in hierarchical then lexicographical order
+	// Never share a schema between 2 places of the spec: inlining one in the other would produce an infinite schema.
+	r.schema = schutils.Clone(r.schema)
+
+	// rewrite first parent schema
 	if err := replace.UpdateRefWithSchema(opts.Swagger(), pr[0], r.schema); err != nil {
 		return false, err
 	}
@@ -609,6 +671,13 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 
 	// remove OAIGen definition
 	delete(opts.Swagger().Definitions, path.Base(r.path))
+
+	// rewrite the remaining $refs: the ones inside the schema when it refers to itself, and the pointers inside the definition
+	hasMoved, err := moveRefs(opts.Swagger(), New(opts.Swagger()).references.allRefs, r.path, pr[0])
+	if err != nil {
+		return false, err
+	}
+	replacedWithComplex = replacedWithComplex || hasMoved
 
 	// propagate changes in ref index for keys which have this one as a parent
 	// Sort keys to ensure deterministic update order
@@ -661,6 +730,40 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 	return replacedWithComplex, nil
 }
 
+// moveRefs rewrites every $ref that points to the schema at from, or inside it, after this schema has moved to another place.
+//
+// refs holds the $refs of the spec by key, and is updated with the rewritten ones.
+//
+// It returns true when it rewrote some $ref: these may be JSON pointers to anonymous schemas, to be resolved by [namePointers].
+func moveRefs(sp *spec.Swagger, refs map[string]spec.Ref, from, to string) (bool, error) {
+	fromRef, err := spec.NewRef(from) // same escaping as the $refs to compare
+	if err != nil {
+		return false, err
+	}
+	fromPointer := fromRef.String()
+
+	moved := false
+	for key, ref := range refs {
+		inner, found := strings.CutPrefix(ref.String(), fromPointer)
+		if !found || inner != "" && inner[0] != '/' {
+			continue
+		}
+
+		newRef, err := spec.NewRef(to + inner)
+		if err != nil {
+			return false, err
+		}
+
+		if err := replace.UpdateRef(sp, key, newRef); err != nil {
+			return false, err
+		}
+		refs[key] = newRef
+		moved = true
+	}
+
+	return moved, nil
+}
+
 // namePointers replaces all JSON pointers to anonymous documents by a $ref to a new named definitions.
 //
 // This is carried on depth-first. Pointers to $refs which are top level definitions are replaced by the $ref itself.
@@ -702,6 +805,15 @@ func namePointers(opts *FlattenOpts) error {
 
 	for _, key := range depthFirst {
 		v := refsToReplace[key]
+
+		// the caller or the called schema may have moved with a schema named by a previous iteration
+		key = namer.relocate(key)
+		if pointer := v.Ref.String(); v.Ref.HasFragmentOnly {
+			if relocated := namer.relocate(pointer); relocated != pointer {
+				v.Ref = spec.MustCreateRef(relocated)
+			}
+		}
+
 		// update current replacement, which may have been updated by previous changes of deeper elements
 		result, erd := replace.DeepestRef(opts.Swagger(), opts.ExpandOpts(false), v.Ref)
 		if erd != nil {
@@ -799,7 +911,7 @@ func flattenAnonPointer(key string, v SchemaRef, refsToReplace map[string]Schema
 
 	// everything that is a simple schema and not factorizable is expanded
 
-	if err := replace.UpdateRefWithSchema(opts.Swagger(), key, v.Schema); err != nil {
+	if err := replace.UpdateRefWithSchema(opts.Swagger(), key, schutils.Clone(v.Schema)); err != nil {
 		return err
 	}
 	// NOTE: there is no other caller to update

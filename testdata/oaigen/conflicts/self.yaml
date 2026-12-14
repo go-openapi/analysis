@@ -1,0 +1,22 @@
+swagger: "2.0"
+info: {title: a remote schema refers to itself and its name conflicts, version: "1.0"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: first referer
+          schema: {$ref: "remote.yaml#/definitions/pet"}
+  /b:
+    get:
+      operationId: getB
+      responses:
+        200:
+          description: second referer
+          schema: {$ref: "remote.yaml#/definitions/pet"}
+definitions:
+  Pet:
+    type: object
+    properties:
+      local: {type: string}

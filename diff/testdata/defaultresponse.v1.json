@@ -1,0 +1,39 @@
+{
+  "swagger": "2.0",
+  "info": {"title": "default response", "version": "1.0"},
+  "paths": {
+    "/changed": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "error",
+            "headers": {"X-Gone": {"type": "string"}},
+            "schema": {"type": "object", "properties": {"code": {"type": "string"}}, "x-level": 1}
+          }
+        }
+      }
+    },
+    "/deleted": {
+      "get": {
+        "responses": {
+          "200": {"description": "ok"},
+          "default": {"description": "error", "schema": {"type": "string"}}
+        }
+      }
+    },
+    "/added": {
+      "get": {
+        "responses": {
+          "200": {"description": "ok"}
+        }
+      }
+    },
+    "/same": {
+      "get": {
+        "responses": {
+          "default": {"description": "error", "schema": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

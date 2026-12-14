@@ -357,3 +357,31 @@ func writeJSON(w http.ResponseWriter, data any) {
 		panic(err)
 	}
 }
+
+func TestSchemaAnalysis_Recursive(t *testing.T) {
+	t.Parallel()
+
+	list := spec.ArrayProperty(spec.RefSchema("#/definitions/dict"))
+	dict := spec.MapProperty(spec.RefSchema("#/definitions/list"))
+	self := spec.ArrayProperty(spec.RefSchema("#/definitions/self"))
+	root := &spec.Swagger{SwaggerProps: spec.SwaggerProps{
+		Definitions: spec.Definitions{"list": *list, "dict": *dict, "self": *self},
+	}}
+
+	for name, isArray := range map[string]bool{"list": true, "dict": false, "self": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, sch := range []*spec.Schema{new(root.Definitions[name]), spec.RefSchema("#/definitions/" + name)} {
+				analyzed, err := Schema(SchemaOpts{Schema: sch, Root: root})
+				require.NoError(t, err)
+
+				assert.EqualT(t, isArray, analyzed.IsArray)
+				assert.EqualT(t, !isArray, analyzed.IsMap)
+				assert.False(t, analyzed.IsSimpleArray)
+				assert.False(t, analyzed.IsSimpleMap)
+				assert.False(t, analyzed.IsSimpleSchema)
+			}
+		})
+	}
+}

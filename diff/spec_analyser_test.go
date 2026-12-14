@@ -5,6 +5,7 @@ package diff
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -127,6 +128,25 @@ func TestIssue2962(t *testing.T) {
 			require.EqualT(t, expectedBreaking, diffs.BreakingChangeCount())
 		})
 	})
+}
+
+// Ignore files hold differences encoded as JSON.
+func TestDefaultResponse_IgnoreFile(t *testing.T) {
+	t.Parallel()
+
+	diffs, err := getDiffs(fixturePath("defaultresponse", ".v1.json"), fixturePath("defaultresponse", ".v2.json"))
+	require.NoError(t, err)
+	require.NotEmpty(t, diffs)
+
+	encoded, err := JSONMarshal(diffs)
+	require.NoError(t, err)
+
+	var ignored SpecDifferences
+	require.NoError(t, json.Unmarshal(encoded, &ignored))
+	for _, ignore := range ignored {
+		assert.EqualT(t, DefaultResponse, ignore.DifferenceLocation.Response)
+	}
+	assert.Empty(t, diffs.FilterIgnores(ignored))
 }
 
 func fixturePath(file string, parts ...string) string {

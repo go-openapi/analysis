@@ -1,0 +1,29 @@
+swagger: "2.0"
+info: {title: a cycle of remote schemas entered from a third one and all names conflict, version: "1.0"}
+# names matter: conflicts are resolved in alphabetical order
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: refers to the entry of the cycle
+          schema: {$ref: "remote.yaml#/definitions/entry"}
+definitions:
+  Entry:
+    type: object
+    properties:
+      local: {type: string}
+  Chain:
+    type: object
+    properties:
+      local: {type: string}
+  Ring:
+    type: object
+    properties:
+      local: {type: string}
+  # same name as a property of the remote schemas
+  next:
+    type: object
+    properties:
+      local: {type: string}
