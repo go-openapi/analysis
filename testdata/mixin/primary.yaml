@@ -1,0 +1,10 @@
+swagger: "2.0"
+info: {title: primary, version: "1.0"}
+host: a.example.com
+x-owner: team a
+paths:
+  /pets:
+    get: {operationId: getPets, responses: {200: {description: ok}}}
+definitions:
+  Pet: {type: object}
+  Same: {type: string}

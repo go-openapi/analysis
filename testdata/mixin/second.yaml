@@ -1,0 +1,10 @@
+swagger: "2.0"
+info: {title: primary, version: "2.0", contact: {name: second}}
+basePath: /second
+tags: [{name: pets, description: second}]
+security: [{key: []}]
+paths:
+  /cats:
+    get: {operationId: getCats, responses: {200: {description: ok}}}
+definitions:
+  Cat: {type: integer}

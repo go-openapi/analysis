@@ -3,7 +3,12 @@
 
 package analysis
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/go-openapi/jsonpointer"
+)
 
 // Severity of a [Diagnostic], lowest first: hint < info < warning < error.
 type Severity int
@@ -53,6 +58,19 @@ const (
 	CodeFlattenUnusedRemoved Code = "flatten.unused-removed"
 )
 
+// Codes of the diagnostics of [MixinWithOptions].
+const (
+	// CodeMixinConflict marks a value of a mixin dropped in favor of a different one, from the primary spec or from a
+	// previous mixin.
+	//
+	// This is a warning, or a hint in the info section, e.g. for the title and the version.
+	CodeMixinConflict Code = "mixin.conflict"
+	// CodeMixinDuplicate marks a value of a mixin dropped because the merged spec already has the same one (hint).
+	CodeMixinDuplicate Code = "mixin.duplicate"
+	// CodeMixinOperationRenamed marks an operation renamed because another one has the same operationId (warning).
+	CodeMixinOperationRenamed Code = "mixin.operation-renamed"
+)
+
 // Diagnostic is an observation about a valid spec, or about the changes made to it.
 //
 // Errors are returned, not reported as diagnostics.
@@ -64,6 +82,8 @@ type Diagnostic struct {
 	// Location is a JSON pointer such as "/definitions/Pet/properties/name", or empty when there is no such place.
 	//
 	// For [Flatten], it points into the flattened spec, save for [CodeFlattenUnusedRemoved]: the definition is gone.
+	//
+	// For [MixinWithOptions], it points into the merged spec: to the value kept, or to the renamed operation.
 	Location string
 }
 
@@ -75,4 +95,15 @@ func (d Diagnostic) String() string {
 	}
 
 	return fmt.Sprintf("%s: %s: %s [%s]", location, d.Severity, d.Message, d.Code)
+}
+
+// pointerTo returns the JSON pointer made of tokens, such as /paths/~1pets/get for "paths", "/pets", "get".
+func pointerTo(tokens ...string) string {
+	var b strings.Builder
+	for _, token := range tokens {
+		b.WriteByte('/')
+		b.WriteString(jsonpointer.Escape(token))
+	}
+
+	return b.String()
 }

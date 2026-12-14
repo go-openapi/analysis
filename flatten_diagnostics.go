@@ -113,7 +113,7 @@ func (f *FlattenOpts) report() {
 			Severity: SeverityWarning,
 			Code:     CodeFlattenUnusedRemoved,
 			Message:  fmt.Sprintf("removed unused definition %q", name),
-			Location: "/definitions/" + jsonpointer.Escape(name),
+			Location: pointerTo("definitions", name),
 		})
 	}
 }

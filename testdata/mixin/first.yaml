@@ -1,0 +1,17 @@
+swagger: "2.0"
+info: {title: first, version: "1.0", contact: {name: first}}
+host: b.example.com
+basePath: /first
+x-owner: team b
+tags: [{name: pets, description: first}]
+security: [{key: []}]
+paths:
+  /pets:
+    get: {operationId: getPets, responses: {200: {description: ok}}}
+    post: {operationId: addPet, responses: {201: {description: created}}}
+  /cats:
+    get: {operationId: getPets, responses: {200: {description: ok}}}
+definitions:
+  Pet: {type: string}
+  Same: {type: string}
+  Cat: {type: object}
