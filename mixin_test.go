@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-openapi/analysis/internal/antest"
+	"github.com/go-openapi/spec"
 	"github.com/go-openapi/testify/v2/require"
 )
 
@@ -80,4 +81,70 @@ func TestMixin_SwaggerProps(t *testing.T) {
 	collisions := Mixin(primary, mixin)
 
 	require.Lenf(t, collisions, 1, "TestMixin: Expected 1 collisions, got %v\n%v", len(collisions), collisions)
+}
+
+func TestMixin_OperationIDs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("should leave operations without id unchanged", func(t *testing.T) {
+		t.Parallel()
+
+		primary := specWithOperations(map[string]string{"/a": ""})
+		collisions := Mixin(primary,
+			specWithOperations(map[string]string{"/b": "", "/c": ""}),
+			specWithOperations(map[string]string{"/d": ""}),
+		)
+
+		require.Empty(t, collisions)
+		require.Equal(t, map[string]string{"/a": "", "/b": "", "/c": "", "/d": ""}, operationIDs(primary))
+	})
+
+	t.Run("should append the mixin index on conflict", func(t *testing.T) {
+		t.Parallel()
+
+		primary := specWithOperations(map[string]string{"/a": "op"})
+		_ = Mixin(primary,
+			specWithOperations(map[string]string{"/b": "op"}),
+			specWithOperations(map[string]string{"/c": "op"}),
+		)
+
+		require.Equal(t, map[string]string{"/a": "op", "/b": "opMixin0", "/c": "opMixin1"}, operationIDs(primary))
+	})
+
+	t.Run("should not rename to an id of the primary", func(t *testing.T) {
+		t.Parallel()
+
+		primary := specWithOperations(map[string]string{"/a": "op", "/b": "opMixin0"})
+		_ = Mixin(primary, specWithOperations(map[string]string{"/c": "op"}))
+
+		require.Equal(t, map[string]string{"/a": "op", "/b": "opMixin0", "/c": "opMixin0_1"}, operationIDs(primary))
+	})
+
+	t.Run("should not rename to an id of the mixin", func(t *testing.T) {
+		t.Parallel()
+
+		primary := specWithOperations(map[string]string{"/a": "op"})
+		_ = Mixin(primary, specWithOperations(map[string]string{"/b": "op", "/c": "opMixin0"}))
+
+		require.Equal(t, map[string]string{"/a": "op", "/b": "opMixin0_1", "/c": "opMixin0"}, operationIDs(primary))
+	})
+}
+
+// specWithOperations builds a spec with one GET operation per path, from a map of path to operation id.
+func specWithOperations(ids map[string]string) *spec.Swagger {
+	paths := make(map[string]spec.PathItem, len(ids))
+	for path, id := range ids {
+		paths[path] = spec.PathItem{PathItemProps: spec.PathItemProps{Get: spec.NewOperation(id)}}
+	}
+
+	return &spec.Swagger{SwaggerProps: spec.SwaggerProps{Paths: &spec.Paths{Paths: paths}}}
+}
+
+func operationIDs(sp *spec.Swagger) map[string]string {
+	ids := make(map[string]string, len(sp.Paths.Paths))
+	for path, item := range sp.Paths.Paths {
+		ids[path] = item.Get.ID
+	}
+
+	return ids
 }

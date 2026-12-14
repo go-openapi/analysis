@@ -5,6 +5,7 @@ package analysis
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -52,7 +53,8 @@ import (
 //
 // Operation id collisions are auto-resolved by appending "Mixin<N>" to the
 // mixin operation id (N is the mixin index), so the merged spec keeps
-// unique operation ids.
+// unique operation ids. When the resulting id is already taken, a counter is
+// added, e.g. "getPetMixin0_1". Operations without an id are left unchanged.
 //
 // # Notes and limitations
 //
@@ -116,7 +118,9 @@ func getOpIDs(s *spec.Swagger) map[string]bool {
 		piops := pathItemOps(v)
 
 		for _, op := range piops {
-			rv[op.ID] = true
+			if op.ID != "" {
+				rv[op.ID] = true
+			}
 		}
 	}
 
@@ -202,7 +206,11 @@ func mergeDefinitions(primary *spec.Swagger, m *spec.Swagger) (skipped []string)
 
 func mergePaths(primary *spec.Swagger, m *spec.Swagger, opIDs map[string]bool, mixIndex int) (skipped []string) {
 	if m.Paths != nil {
-		for k, v := range m.Paths.Paths {
+		mixinOpIDs := getOpIDs(m)
+
+		// sort paths to ensure deterministic operation ids
+		for _, k := range slices.Sorted(maps.Keys(m.Paths.Paths)) {
+			v := m.Paths.Paths[k]
 			if _, exists := primary.Paths.Paths[k]; exists {
 				warn := fmt.Sprintf(
 					"paths entry '%v' already exists in primary or higher priority mixin, skipping\n", k)
@@ -219,8 +227,13 @@ func mergePaths(primary *spec.Swagger, m *spec.Swagger, opIDs map[string]bool, m
 			// all the provided specs are already unique.
 			piops := pathItemOps(v)
 			for _, piop := range piops {
+				if piop.ID == "" {
+					// operationId is optional
+					continue
+				}
+
 				if opIDs[piop.ID] {
-					piop.ID = fmt.Sprintf("%v%v%v", piop.ID, "Mixin", mixIndex)
+					piop.ID = uniqueOpID(fmt.Sprintf("%vMixin%v", piop.ID, mixIndex), opIDs, mixinOpIDs)
 				}
 				opIDs[piop.ID] = true
 			}
@@ -229,6 +242,16 @@ func mergePaths(primary *spec.Swagger, m *spec.Swagger, opIDs map[string]bool, m
 	}
 
 	return
+}
+
+// uniqueOpID returns id, or id followed by a counter when the merged spec or the mixin already uses it.
+func uniqueOpID(id string, merged, mixin map[string]bool) string {
+	unique := id
+	for i := 1; merged[unique] || mixin[unique]; i++ {
+		unique = fmt.Sprintf("%s_%d", id, i)
+	}
+
+	return unique
 }
 
 func mergeParameters(primary *spec.Swagger, m *spec.Swagger) (skipped []string) {
