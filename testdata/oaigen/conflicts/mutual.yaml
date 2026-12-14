@@ -1,0 +1,26 @@
+swagger: "2.0"
+info: {title: two remote schemas refer to each other and both names conflict, version: "1.0"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: refers to owner
+          schema: {$ref: "remote.yaml#/definitions/owner"}
+  /b:
+    get:
+      operationId: getB
+      responses:
+        200:
+          description: refers to dog
+          schema: {$ref: "remote.yaml#/definitions/dog"}
+definitions:
+  Owner:
+    type: object
+    properties:
+      local: {type: string}
+  Dog:
+    type: object
+    properties:
+      local: {type: string}

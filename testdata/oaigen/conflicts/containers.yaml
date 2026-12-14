@@ -1,0 +1,21 @@
+swagger: "2.0"
+info: {title: recursive remote arrays and maps whose names conflict, version: "1.0"}
+paths:
+  /self:
+    get:
+      operationId: getSelf
+      responses:
+        200:
+          description: an array of itself
+          schema: {$ref: "remote.yaml#/definitions/nested"}
+  /cycle:
+    get:
+      operationId: getCycle
+      responses:
+        200:
+          description: an array of maps of this array
+          schema: {$ref: "remote.yaml#/definitions/list"}
+definitions:
+  Nested: {type: string}
+  List: {type: string}
+  Dict: {type: string}
