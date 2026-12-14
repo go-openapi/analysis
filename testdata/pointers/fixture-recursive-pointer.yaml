@@ -1,0 +1,12 @@
+swagger: "2.0"
+info: {title: an inline array of itself, version: "1.0"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: inline array
+          schema:
+            type: array
+            items: {$ref: "#/paths/~1a/get/responses/200/schema"}

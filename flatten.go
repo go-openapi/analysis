@@ -536,20 +536,21 @@ func stripOAIGen(opts *FlattenOpts) (bool, error) {
 	return replacedWithComplex, nil
 }
 
-// updateRefParents updates all parents of an updated $ref.
+// updateRefParents finds all parents of an updated $ref.
+//
+// Parents found by a previous pass are dropped: they may have moved since then.
 func updateRefParents(allRefs map[string]spec.Ref, r *newRef) {
 	if !r.isOAIGen || r.resolved { // bail on already resolved entries (avoid looping)
 		return
 	}
+
+	r.parents = r.parents[:0]
 	for k, v := range allRefs {
 		if r.path != v.String() {
 			continue
 		}
 
-		found := slices.Contains(r.parents, k)
-		if !found {
-			r.parents = append(r.parents, k)
-		}
+		r.parents = append(r.parents, k)
 	}
 }
 
@@ -661,6 +662,40 @@ func stripOAIGenForRef(opts *FlattenOpts, k string, r *newRef) (bool, error) {
 	return replacedWithComplex, nil
 }
 
+// moveRefs rewrites every $ref that points to the schema at from, or inside it, after this schema has moved to another place.
+//
+// refs holds the $refs of the spec by key, and is updated with the rewritten ones.
+//
+// It returns true when it rewrote some $ref: these may be JSON pointers to anonymous schemas, to be resolved by [namePointers].
+func moveRefs(sp *spec.Swagger, refs map[string]spec.Ref, from, to string) (bool, error) {
+	fromRef, err := spec.NewRef(from) // same escaping as the $refs to compare
+	if err != nil {
+		return false, err
+	}
+	fromPointer := fromRef.String()
+
+	moved := false
+	for key, ref := range refs {
+		inner, found := strings.CutPrefix(ref.String(), fromPointer)
+		if !found || inner != "" && inner[0] != '/' {
+			continue
+		}
+
+		newRef, err := spec.NewRef(to + inner)
+		if err != nil {
+			return false, err
+		}
+
+		if err := replace.UpdateRef(sp, key, newRef); err != nil {
+			return false, err
+		}
+		refs[key] = newRef
+		moved = true
+	}
+
+	return moved, nil
+}
+
 // namePointers replaces all JSON pointers to anonymous documents by a $ref to a new named definitions.
 //
 // This is carried on depth-first. Pointers to $refs which are top level definitions are replaced by the $ref itself.
@@ -702,6 +737,15 @@ func namePointers(opts *FlattenOpts) error {
 
 	for _, key := range depthFirst {
 		v := refsToReplace[key]
+
+		// the caller or the called schema may have moved with a schema named by a previous iteration
+		key = namer.relocate(key)
+		if pointer := v.Ref.String(); v.Ref.HasFragmentOnly {
+			if relocated := namer.relocate(pointer); relocated != pointer {
+				v.Ref = spec.MustCreateRef(relocated)
+			}
+		}
+
 		// update current replacement, which may have been updated by previous changes of deeper elements
 		result, erd := replace.DeepestRef(opts.Swagger(), opts.ExpandOpts(false), v.Ref)
 		if erd != nil {
@@ -799,7 +843,7 @@ func flattenAnonPointer(key string, v SchemaRef, refsToReplace map[string]Schema
 
 	// everything that is a simple schema and not factorizable is expanded
 
-	if err := replace.UpdateRefWithSchema(opts.Swagger(), key, v.Schema); err != nil {
+	if err := replace.UpdateRefWithSchema(opts.Swagger(), key, schutils.Clone(v.Schema)); err != nil {
 		return err
 	}
 	// NOTE: there is no other caller to update

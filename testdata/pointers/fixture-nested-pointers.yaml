@@ -1,0 +1,56 @@
+swagger: "2.0"
+info: {title: pointers to an inline schema and inside the same schema, version: "1.0"}
+paths:
+  /a/{id}:
+    parameters:
+      - {name: id, in: path, type: string, required: true}
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: inline schema
+          schema:
+            type: object
+            properties:
+              remote: {type: integer}
+              inner:
+                type: object
+                properties:
+                  remote: {type: boolean}
+              sibling: {$ref: "#/paths/~1a~1{id}/get/responses/200/schema/properties/inner"}
+  /outer:
+    get:
+      operationId: getOuter
+      responses:
+        200:
+          description: points to the inline schema
+          schema: {$ref: "#/paths/~1a~1{id}/get/responses/200/schema"}
+  /inner:
+    get:
+      operationId: getInner
+      responses:
+        200:
+          description: points inside the inline schema
+          schema: {$ref: "#/paths/~1a~1{id}/get/responses/200/schema/properties/inner"}
+  /leaf:
+    get:
+      operationId: getLeaf
+      responses:
+        200:
+          description: points to a simple type, two levels down
+          schema: {$ref: "#/paths/~1a~1{id}/get/responses/200/schema/properties/inner/properties/remote"}
+  /definition:
+    get:
+      operationId: getDefinition
+      responses:
+        200:
+          description: points to a simple type inside a complex property
+          schema: {$ref: "#/definitions/thing/properties/complex/properties/leaf"}
+definitions:
+  thing:
+    type: object
+    properties:
+      complex:
+        type: object
+        properties:
+          leaf: {type: number}
