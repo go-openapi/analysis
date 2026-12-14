@@ -1,0 +1,22 @@
+swagger: "2.0"
+info: {title: definition names with characters to escape in a JSON pointer or in a URL, version: "1.0"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: uses all definitions but the unused ones
+          schema:
+            type: object
+            properties:
+              space: {$ref: "#/definitions/my pet"}
+              braces: {$ref: "#/definitions/page{pet}"}
+              slash: {$ref: "#/definitions/pets~1cat"}
+definitions:
+  my pet: {type: object}
+  page{pet}: {type: object}
+  pets/cat: {type: object}
+  unused pet: {type: object}
+  unused{pet}: {type: object}
+  unused/pet: {type: object}

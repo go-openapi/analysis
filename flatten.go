@@ -313,23 +313,23 @@ func removeUnused(opts *FlattenOpts) {
 }
 
 func removeUnusedSinglePass(opts *FlattenOpts) (hasRemoved bool) {
-	expected := make(map[string]struct{})
-	for k := range opts.Swagger().Definitions {
-		expected[path.Join(definitionsPath, jsonpointer.Escape(k))] = struct{}{}
+	unused := make(map[string]string, len(opts.Swagger().Definitions)) // names by pointer
+	for name := range opts.Swagger().Definitions {
+		unused[path.Join(definitionsPath, jsonpointer.Escape(name))] = name
 	}
 
-	for _, k := range opts.Spec.AllDefinitionReferences() {
-		delete(expected, k)
+	for _, ref := range opts.Spec.AllDefinitionReferences() {
+		delete(unused, unescapePointer(ref))
 	}
 
 	for _, ref := range opts.Spec.references.unmappedRefs {
-		delete(expected, ref.String())
+		delete(unused, unescapePointer(ref.String()))
 	}
 
-	for k := range expected {
+	for _, name := range unused {
 		hasRemoved = true
-		opts.flattenContext.removed = append(opts.flattenContext.removed, path.Base(k))
-		delete(opts.Swagger().Definitions, path.Base(k))
+		opts.flattenContext.removed = append(opts.flattenContext.removed, name)
+		delete(opts.Swagger().Definitions, name)
 	}
 
 	opts.Spec.reload() // re-analyze

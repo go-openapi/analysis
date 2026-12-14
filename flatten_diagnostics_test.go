@@ -92,6 +92,16 @@ func TestFlatten_Diagnostics(t *testing.T) {
 				{SeverityWarning, CodeFlattenUnusedRemoved, `removed unused definition "leafOAIGen"`, "/definitions/leafOAIGen"},
 			},
 		},
+		{
+			name:         "with unused definitions with a name to escape",
+			fixture:      filepath.Join("testdata", "definitions", "escaped-names.yaml"),
+			removeUnused: true,
+			expected: []Diagnostic{
+				{SeverityWarning, CodeFlattenUnusedRemoved, `removed unused definition "unused pet"`, "/definitions/unused pet"},
+				{SeverityWarning, CodeFlattenUnusedRemoved, `removed unused definition "unused/pet"`, "/definitions/unused~1pet"},
+				{SeverityWarning, CodeFlattenUnusedRemoved, `removed unused definition "unused{pet}"`, "/definitions/unused{pet}"},
+			},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
