@@ -1,0 +1,18 @@
+swagger: "2.0"
+info: {title: "subtype of a remote base type, with a name conflict", version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            $ref: "remote.yaml#/definitions/pet"
+definitions:
+  Pet: {type: object, properties: {unrelated: {type: string}}}
+  cat:
+    allOf:
+      - $ref: "remote.yaml#/definitions/pet"
+      - type: object
+        properties: {claws: {type: integer}}

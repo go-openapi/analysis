@@ -1,0 +1,18 @@
+swagger: "2.0"
+info: {title: "allOf without a discriminator", version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            $ref: "#/definitions/base"
+definitions:
+  base: {type: object, properties: {name: {type: string}}}
+  extension:
+    allOf:
+      - $ref: "#/definitions/base"
+      - type: object
+        properties: {extra: {type: string}}

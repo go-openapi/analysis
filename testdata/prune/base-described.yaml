@@ -1,0 +1,44 @@
+swagger: "2.0"
+info: {title: "operation that returns a base type with a description", version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            description: a pet
+            allOf: [{$ref: "#/definitions/pet"}]
+definitions:
+  pet:
+    type: object
+    discriminator: kind
+    required: [kind]
+    properties: {kind: {type: string}}
+  cat:
+    allOf:
+      - $ref: "#/definitions/pet"
+      - type: object
+        properties: {toy: {$ref: "#/definitions/toy"}}
+  toy: {type: object, properties: {name: {type: string}}}
+  lion:
+    allOf:
+      - $ref: "#/definitions/cat"
+      - type: object
+        properties: {mane: {type: string}}
+  petAlias: {$ref: "#/definitions/pet"}
+  dog:
+    allOf:
+      - $ref: "#/definitions/petAlias"
+      - type: object
+        properties: {breed: {type: string}}
+  unusedAlias: {$ref: "#/definitions/pet"}
+  unusedHolder:
+    type: object
+    properties:
+      inline:
+        allOf:
+          - $ref: "#/definitions/pet"
+          - type: object
+            properties: {extra: {type: string}}

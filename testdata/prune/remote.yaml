@@ -1,0 +1,14 @@
+swagger: "2.0"
+info: {title: "remote base type", version: "1.0"}
+paths: {}
+definitions:
+  pet:
+    type: object
+    discriminator: kind
+    required: [kind]
+    properties: {kind: {type: string}}
+  remoteDog:
+    allOf:
+      - $ref: "#/definitions/pet"
+      - type: object
+        properties: {breed: {type: string}}
