@@ -177,7 +177,7 @@ func Flatten(opts FlattenOpts) error {
 
 	// 3. Optionally remove shared parameters and responses already expanded (now unused).
 	//
-	// Operation parameters (i.e. under paths) remain.
+	// Operation parameters (i.e. under paths) remain, as well as the shared objects that a $ref still points into.
 	if opts.RemoveUnused {
 		removeUnusedShared(&opts)
 	}
@@ -200,7 +200,7 @@ func Flatten(opts FlattenOpts) error {
 		return err
 	}
 
-	// 7. Strip the spec from unused definitions
+	// 7. Strip the spec from unused definitions, and from the shared objects kept at step 3
 	if opts.RemoveUnused {
 		removeUnused(&opts)
 	}

@@ -68,6 +68,11 @@ func TestFlatten_RemoveUnused(t *testing.T) {
 			full:    []string{"names"},
 			expand:  []string{"names"},
 		},
+		{
+			fixture: "pointers-into-shared.yaml",
+			minimal: []string{"leaf"},
+			full:    []string{"getPetsOKBody", "leaf", "parametersBodySchema", "responsesErrorSchema"},
+		},
 	} {
 		for _, mode := range []struct {
 			name     string
@@ -98,6 +103,20 @@ func TestFlatten_RemoveUnused(t *testing.T) {
 			})
 		}
 	}
+}
+
+// Flatten keeps a shared parameter when it cannot rewrite a pointer into it.
+func TestFlatten_RemoveUnusedKeepsSharedInUse(t *testing.T) {
+	t.Parallel()
+
+	bp := filepath.Join("testdata", "prune", "shared-kept.yaml")
+	sp := antest.LoadOrFail(t, bp)
+	an := New(sp)
+	require.NoError(t, Flatten(FlattenOpts{Spec: an, BasePath: bp, Minimal: true, RemoveUnused: true}))
+
+	assert.Equal(t, []string{"leaf"}, slices.Sorted(maps.Keys(sp.Definitions)))
+	assert.Equal(t, []string{"body"}, slices.Sorted(maps.Keys(sp.Parameters)))
+	assertRefsResolve(t, an)
 }
 
 func assertRefsResolve(t *testing.T, an *Spec) {

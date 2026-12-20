@@ -14,7 +14,12 @@ import (
 	"github.com/go-openapi/spec"
 )
 
-const genLocationExtension = "x-go-gen-location"
+const (
+	parametersPath = "#/parameters"
+	responsesPath  = "#/responses"
+
+	genLocationExtension = "x-go-gen-location"
+)
 
 // usage tells how a part of the spec is used.
 type usage uint8
@@ -36,7 +41,8 @@ type link struct {
 
 // pruner finds the components in use, starting from the operations.
 //
-// A component is a definition. Its key is a JSON pointer such as "#/definitions/Pet", with the name escaped.
+// A component is a definition, a shared parameter or a shared response. Its key is a JSON pointer such as
+// "#/definitions/Pet", with the name escaped.
 type pruner struct {
 	analyzed *Spec
 	links    map[string][]link   // $refs by component. The ones outside of any component are under the empty key.
@@ -126,6 +132,14 @@ func (p *pruner) allOfParent(key string) (*spec.Schema, bool) {
 // markFromOperations marks every component that the operations reach.
 func (p *pruner) markFromOperations() {
 	p.follow("", asValue)
+}
+
+// markFromDefinitions marks every component that the operations or any definition reach.
+func (p *pruner) markFromDefinitions() {
+	p.markFromOperations()
+	for name := range p.analyzed.spec.Definitions {
+		p.mark(componentKey(definitionsPath, name), asValue)
+	}
 }
 
 func (p *pruner) mark(component string, as usage) {
@@ -224,33 +238,41 @@ func isOnlyRef(schema *spec.Schema) bool {
 
 // componentOf returns the key of the component that holds a JSON pointer, or an empty string when there is none.
 func componentOf(pointer string) string {
-	inner, ok := strings.CutPrefix(pointer, definitionsPath+"/")
-	if !ok {
-		return ""
+	for _, section := range []string{definitionsPath, parametersPath, responsesPath} {
+		if inner, ok := strings.CutPrefix(pointer, section+"/"); ok {
+			token, _, _ := strings.Cut(inner, "/")
+
+			return section + "/" + token
+		}
 	}
-	token, _, _ := strings.Cut(inner, "/")
 
-	return definitionsPath + "/" + token
+	return ""
 }
 
-func componentKey(name string) string {
-	return definitionsPath + "/" + jsonpointer.Escape(name)
+func componentKey(section, name string) string {
+	return section + "/" + jsonpointer.Escape(name)
 }
 
+// removeUnusedShared removes the shared parameters and responses, which are already expanded.
+//
+// It keeps the ones that a $ref still points into, such as "#/parameters/body/schema": they are needed to resolve this
+// pointer later on.
 func removeUnusedShared(opts *FlattenOpts) {
-	opts.Swagger().Parameters = nil
-	opts.Swagger().Responses = nil
+	p := newPruner(opts)
+	p.markFromDefinitions()
+	p.sweepShared()
 
 	opts.Spec.reload() // re-analyze
 }
 
-// removeUnused removes the definitions that no operation uses.
+// removeUnused removes the definitions, shared parameters and shared responses that no operation uses.
 func removeUnused(opts *FlattenOpts) {
 	p := newPruner(opts)
 	p.markFromOperations()
+	p.sweepShared()
 
 	maps.DeleteFunc(opts.Swagger().Definitions, func(name string, _ spec.Schema) bool {
-		if p.used[componentKey(name)] != unused {
+		if p.used[componentKey(definitionsPath, name)] != unused {
 			return false
 		}
 		opts.flattenContext.removed = append(opts.flattenContext.removed, name)
@@ -259,4 +281,22 @@ func removeUnused(opts *FlattenOpts) {
 	})
 
 	opts.Spec.reload() // re-analyze
+}
+
+func (p *pruner) sweepShared() {
+	sp := p.analyzed.spec
+
+	maps.DeleteFunc(sp.Parameters, func(name string, _ spec.Parameter) bool {
+		return p.used[componentKey(parametersPath, name)] == unused
+	})
+	if len(sp.Parameters) == 0 {
+		sp.Parameters = nil
+	}
+
+	maps.DeleteFunc(sp.Responses, func(name string, _ spec.Response) bool {
+		return p.used[componentKey(responsesPath, name)] == unused
+	})
+	if len(sp.Responses) == 0 {
+		sp.Responses = nil
+	}
 }
