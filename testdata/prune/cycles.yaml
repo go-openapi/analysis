@@ -1,0 +1,33 @@
+swagger: "2.0"
+info: {title: "unused definitions with cycles", version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            $ref: "#/definitions/used"
+definitions:
+  used: {type: object, properties: {tree: {$ref: "#/definitions/usedTree"}}}
+  usedTree: {type: object, properties: {child: {$ref: "#/definitions/usedTree"}}}
+  node: {type: object, properties: {next: {$ref: "#/definitions/node"}}}
+  a: {type: object, properties: {b: {$ref: "#/definitions/b"}}}
+  b:
+    type: object
+    properties:
+      a: {$ref: "#/definitions/a"}
+      c: {$ref: "#/definitions/c"}
+      used: {$ref: "#/definitions/used"}
+  c: {type: object, properties: {name: {type: string}}}
+  unusedBase:
+    type: object
+    discriminator: kind
+    required: [kind]
+    properties: {kind: {type: string}}
+  unusedSubtype:
+    allOf:
+      - $ref: "#/definitions/unusedBase"
+      - type: object
+        properties: {mate: {$ref: "#/definitions/unusedSubtype"}}

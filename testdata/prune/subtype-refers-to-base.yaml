@@ -1,0 +1,28 @@
+swagger: "2.0"
+info: {title: "subtype that has a property of its base type", version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            $ref: "#/definitions/cat"
+definitions:
+  pet:
+    allOf:
+      - type: object
+        discriminator: kind
+        required: [kind]
+        properties: {kind: {type: string}}
+  cat:
+    allOf:
+      - $ref: "#/definitions/pet"
+      - type: object
+        properties: {friend: {$ref: "#/definitions/pet"}}
+  dog:
+    allOf:
+      - $ref: "#/definitions/pet"
+      - type: object
+        properties: {breed: {type: string}}

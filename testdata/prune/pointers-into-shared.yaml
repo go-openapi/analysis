@@ -1,0 +1,32 @@
+swagger: "2.0"
+info: {title: "schemas with a pointer into shared parameters and responses", version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            type: object
+            properties:
+              body: {$ref: "#/parameters/body/schema"}
+              error: {$ref: "#/responses/error/schema"}
+parameters:
+  body:
+    name: body
+    in: body
+    schema:
+      type: object
+      properties: {fromParameter: {$ref: "#/definitions/leaf"}}
+  unused: {name: unused, in: query, type: string}
+responses:
+  error:
+    description: error
+    schema:
+      type: object
+      properties: {fromResponse: {type: string}}
+  unused: {description: unused}
+definitions:
+  leaf: {type: object, properties: {name: {type: string}}}
+  unused: {type: object}

@@ -1,0 +1,23 @@
+swagger: "2.0"
+info: {title: pointer to a shared parameter from a keyword unknown to Swagger 2.0, version: "1.0"}
+paths:
+  /pets:
+    get:
+      operationId: getPets
+      responses:
+        200:
+          description: ok
+          schema:
+            type: object
+            propertyNames: {$ref: "#/parameters/body/schema"}
+parameters:
+  body:
+    name: body
+    in: body
+    schema:
+      type: object
+      properties: {leaf: {$ref: "#/definitions/leaf"}}
+  unused: {name: unused, in: query, type: string}
+definitions:
+  leaf: {type: object, properties: {name: {type: string}}}
+  unused: {type: object}
