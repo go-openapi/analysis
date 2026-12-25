@@ -7,7 +7,7 @@ require (
 	github.com/go-openapi/loads v0.27.0
 	github.com/go-openapi/spec v1.0.4
 	github.com/go-openapi/swag/loading v0.31.0
-	github.com/go-openapi/testify/v2 v2.9.0
+	github.com/go-openapi/testify/v2 v2.9.1
 )
 
 require (
