@@ -1,0 +1,97 @@
+---
+swagger: "2.0"
+info:
+  version: "0.1.0"
+  title: format analysis
+
+parameters:
+  since:
+    name: since
+    in: query
+    type: string
+    format: date
+  payload:
+    name: payload
+    in: body
+    schema:
+      type: string
+      format: byte
+
+responses:
+  limited:
+    description: shared response
+    headers:
+      X-Reset:
+        type: string
+        format: date-time
+    schema:
+      type: string
+      format: uuid
+
+paths:
+  "/some/{id}":
+    parameters:
+      - $ref: "#/parameters/since"
+      - name: id
+        in: path
+        required: true
+        type: integer
+        format: int64
+    get:
+      parameters:
+        - name: ids
+          in: query
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+              format: uuid4
+        - name: untyped
+          in: query
+          format: custom
+        - name: plain
+          in: query
+          type: string
+      responses:
+        default:
+          description: default response
+          headers:
+            X-Default:
+              type: number
+              format: double
+        200:
+          description: ok
+          headers:
+            X-Tilde~Name:
+              type: array
+              items:
+                type: integer
+                format: int32
+          schema:
+            $ref: "#/definitions/pet"
+        429:
+          $ref: "#/responses/limited"
+
+definitions:
+  pet:
+    type: object
+    properties:
+      born:
+        type: string
+        format: date
+      a/b:
+        type: [string, "null"]
+        format: email
+      tags:
+        type: array
+        items:
+          type: string
+          format: hostname
+    additionalProperties:
+      type: integer
+      format: int-duration
+  composed:
+    allOf:
+      - $ref: "#/definitions/pet"
+      - format: untyped
