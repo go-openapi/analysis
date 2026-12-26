@@ -334,6 +334,7 @@ func importNewRef(entry sortref.RefRevIdx, refStr string, opts *FlattenOpts) err
 		references: referenceAnalysis{},
 		patterns:   patternAnalysis{},
 		enums:      enumAnalysis{},
+		formats:    formatAnalysis{},
 	}
 	partialAnalyzer.reset()
 	partialAnalyzer.analyzeSchema("", sch, "/")
