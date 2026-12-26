@@ -945,6 +945,29 @@ func TestAnalyzer_EnumAnalysis(t *testing.T) {
 	assert.Lenf(t, res, 2, "Expected 2 items enums in this spec, but got %d", len(res))
 }
 
+func TestAnalyzer_HeaderKeys(t *testing.T) {
+	t.Parallel()
+
+	const name = "X-Tilde~Name"
+	header := *spec.ResponseHeader().Typed("string", "").WithPattern("[a-z]+")
+	response := *spec.NewResponse().AddHeader(name, &header)
+
+	doc := &spec.Swagger{SwaggerProps: spec.SwaggerProps{
+		Responses: map[string]spec.Response{"shared": response},
+		Paths: &spec.Paths{Paths: map[string]spec.PathItem{
+			"/a": {PathItemProps: spec.PathItemProps{
+				Get: spec.NewOperation("getA").WithDefaultResponse(&response).RespondsWith(200, &response),
+			}},
+		}},
+	}}
+
+	assert.Equal(t, map[string]string{
+		"#/responses/shared/headers/X-Tilde~0Name":                "[a-z]+",
+		"#/paths/~1a/get/responses/default/headers/X-Tilde~0Name": "[a-z]+",
+		"#/paths/~1a/get/responses/200/headers/X-Tilde~0Name":     "[a-z]+",
+	}, New(doc).HeaderPatterns())
+}
+
 /* helpers for the Analyzer test suite */
 
 func schemeNames(schemes [][]SecurityRequirement) []string {
