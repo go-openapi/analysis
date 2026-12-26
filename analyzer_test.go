@@ -949,7 +949,7 @@ func TestAnalyzer_HeaderKeys(t *testing.T) {
 	t.Parallel()
 
 	const name = "X-Tilde~Name"
-	header := *spec.ResponseHeader().Typed("string", "").WithPattern("[a-z]+")
+	header := *spec.ResponseHeader().Typed("string", "").WithPattern("[a-z]+").WithEnum("a", "b")
 	response := *spec.NewResponse().AddHeader(name, &header)
 
 	doc := &spec.Swagger{SwaggerProps: spec.SwaggerProps{
@@ -961,11 +961,19 @@ func TestAnalyzer_HeaderKeys(t *testing.T) {
 		}},
 	}}
 
+	an := New(doc)
 	assert.Equal(t, map[string]string{
 		"#/responses/shared/headers/X-Tilde~0Name":                "[a-z]+",
 		"#/paths/~1a/get/responses/default/headers/X-Tilde~0Name": "[a-z]+",
 		"#/paths/~1a/get/responses/200/headers/X-Tilde~0Name":     "[a-z]+",
-	}, New(doc).HeaderPatterns())
+	}, an.HeaderPatterns())
+
+	enum := []any{"a", "b"}
+	assert.Equal(t, map[string][]any{
+		"#/responses/shared/headers/X-Tilde~0Name":                enum,
+		"#/paths/~1a/get/responses/default/headers/X-Tilde~0Name": enum,
+		"#/paths/~1a/get/responses/200/headers/X-Tilde~0Name":     enum,
+	}, an.HeaderEnums())
 }
 
 /* helpers for the Analyzer test suite */
