@@ -6,6 +6,7 @@ package analysis
 import (
 	"fmt"
 	"maps"
+	"net/http"
 	slashpath "path"
 	"slices"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"github.com/go-openapi/analysis/internal/flatten/normalize"
 	"github.com/go-openapi/jsonpointer"
 	"github.com/go-openapi/spec"
-	"github.com/go-openapi/swag/mangling"
 )
 
 const (
@@ -192,26 +192,19 @@ type Spec struct {
 	formats     formatAnalysis
 	allSchemas  map[string]SchemaRef
 	allOfs      map[string]SchemaRef
-	mangler     mangling.NameMangler
 }
 
 // New takes a swagger spec object and returns an analyzed spec document.
 // The analyzed document contains a number of indices that make it easier to
 // reason about semantics of a swagger specification for use in code generation
 // or validation etc.
-func New(doc *spec.Swagger, opts ...Option) *Spec {
-	o := &analyzerOptions{}
-	for _, opt := range opts {
-		opt(o)
-	}
-
+func New(doc *spec.Swagger, _ ...Option) *Spec {
 	a := &Spec{
 		spec:       doc,
 		references: referenceAnalysis{},
 		patterns:   patternAnalysis{},
 		enums:      enumAnalysis{},
 		formats:    formatAnalysis{},
-		mangler:    mangling.NewNameMangler(o.manglerOpts...),
 	}
 
 	a.reset()
@@ -417,6 +410,10 @@ func (s *Spec) SafeParametersFor(operationID string, callmeOnError ErrorOnParamF
 // ParamsFor the specified method and path. Aggregates them with the defaults etc, so it's all the params that
 // apply for the method and path.
 //
+// The keys of the map are made of the location and the name of the parameter, e.g. "query#my-key". The name of a header
+// is in canonical form, e.g. "header#X-Request-Id" for x-request-id: see [http.CanonicalHeaderKey]. The parameter itself
+// keeps its name. A parameter of the operation replaces the one of the path item with the same key.
+//
 // Assumes parameters properly resolve references if any and that
 // such references actually resolve to a parameter object.
 // Otherwise, panics.
@@ -426,6 +423,8 @@ func (s *Spec) ParamsFor(method, path string) map[string]spec.Parameter {
 
 // SafeParamsFor the specified method and path. Aggregates them with the defaults etc, so it's all the params that
 // apply for the method and path.
+//
+// The keys of the map are the same as for [Spec.ParamsFor].
 //
 // Does not assume parameters properly resolve references or that
 // such references actually resolve to a parameter object.
@@ -733,17 +732,16 @@ func (s *Spec) AllFormats() map[string]TypedFormat {
 	return res
 }
 
-func (s *Spec) mapKeyFromParam(param *spec.Parameter) string {
-	return fmt.Sprintf("%s#%s", param.In, s.fieldNameFromParam(param))
-}
-
-func (s *Spec) fieldNameFromParam(param *spec.Parameter) string {
-	// TODO: this should be x-go-name
-	if nm, ok := param.Extensions.GetString("go-name"); ok {
-		return nm
+// mapKeyFromParam returns the location and the name of a parameter, which identify it in an operation.
+//
+// HTTP header names are not case-sensitive: X-Request-ID and x-request-id are the same parameter.
+func mapKeyFromParam(param *spec.Parameter) string {
+	name := param.Name
+	if param.In == "header" {
+		name = http.CanonicalHeaderKey(name)
 	}
 
-	return s.mangler.ToGoName(param.Name)
+	return param.In + "#" + name
 }
 
 func (s *Spec) structMapKeys(mp map[string]struct{}) []string {
@@ -763,7 +761,7 @@ func (s *Spec) paramsAsMap(parameters []spec.Parameter, res map[string]spec.Para
 	for _, param := range parameters {
 		pr := param
 		if pr.Ref.String() == "" {
-			res[s.mapKeyFromParam(&pr)] = pr
+			res[mapKeyFromParam(&pr)] = pr
 
 			continue
 		}
@@ -794,7 +792,7 @@ func (s *Spec) paramsAsMap(parameters []spec.Parameter, res map[string]spec.Para
 		}
 
 		pr = objAsParam
-		res[s.mapKeyFromParam(&pr)] = pr
+		res[mapKeyFromParam(&pr)] = pr
 	}
 }
 

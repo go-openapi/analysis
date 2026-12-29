@@ -450,7 +450,7 @@ func TestAnalyzer_ParamsAsMap(t *testing.T) {
 	s.paramsAsMap(pi.Parameters, m, nil)
 	assert.Len(t, m, 1)
 
-	p, ok := m["query#Limit"]
+	p, ok := m["query#limit"]
 	require.TrueT(t, ok)
 
 	assert.EqualT(t, "limit", p.Name)
@@ -467,10 +467,114 @@ func TestAnalyzer_ParamsAsMap(t *testing.T) {
 	s.paramsAsMap(pi.Parameters, m, nil)
 	assert.Len(t, m, 1)
 
-	p, ok = m["body#DespicableMe"]
+	p, ok = m["body#despicableMe"]
 	require.TrueT(t, ok)
 
 	assert.EqualT(t, "despicableMe", p.Name)
+}
+
+// Parameters with the same Go name, such as my-key and my_key, are distinct parameters.
+func TestAnalyzer_ParamsWithSameGoName(t *testing.T) {
+	t.Parallel()
+
+	const opID = "getItems"
+
+	refParam := func(name string) spec.Parameter {
+		return spec.Parameter{Refable: spec.Refable{Ref: spec.MustCreateRef("#/parameters/" + name)}}
+	}
+	withGoName := func(param *spec.Parameter, goName string) spec.Parameter {
+		param.AddExtension("go-name", goName)
+
+		return *param
+	}
+
+	for _, tc := range []struct {
+		name     string
+		path, op []spec.Parameter
+		expected map[string]string // type of the parameter, by key
+	}{
+		{
+			name: "in the same location",
+			op: []spec.Parameter{
+				*spec.QueryParam("my-key").Typed("string", ""),
+				*spec.QueryParam("my_key").Typed("integer", ""),
+				*spec.HeaderParam("my-key").Typed("boolean", ""),
+			},
+			expected: map[string]string{"query#my-key": "string", "query#my_key": "integer", "header#My-Key": "boolean"},
+		},
+		{
+			name:     "in the path item and in the operation",
+			path:     []spec.Parameter{*spec.QueryParam("my-key").Typed("string", "")},
+			op:       []spec.Parameter{*spec.QueryParam("my_key").Typed("integer", "")},
+			expected: map[string]string{"query#my-key": "string", "query#my_key": "integer"},
+		},
+		{
+			name:     "with references",
+			path:     []spec.Parameter{refParam("dash")},
+			op:       []spec.Parameter{refParam("underscore")},
+			expected: map[string]string{"query#my-key": "string", "query#my_key": "integer"},
+		},
+		{
+			name:     "with the same go-name extension",
+			op:       []spec.Parameter{withGoName(spec.QueryParam("a").Typed("string", ""), "X"), withGoName(spec.QueryParam("b").Typed("integer", ""), "X")},
+			expected: map[string]string{"query#a": "string", "query#b": "integer"},
+		},
+		{
+			name:     "the operation replaces a parameter of the path item",
+			path:     []spec.Parameter{*spec.QueryParam("my-key").Typed("string", "")},
+			op:       []spec.Parameter{*spec.QueryParam("my-key").Typed("integer", "")},
+			expected: map[string]string{"query#my-key": "integer"},
+		},
+		{
+			name:     "the operation replaces a header with another case",
+			path:     []spec.Parameter{*spec.HeaderParam("X-Request-ID").Typed("string", "")},
+			op:       []spec.Parameter{*spec.HeaderParam("x-request-id").Typed("integer", "")},
+			expected: map[string]string{"header#X-Request-Id": "integer"},
+		},
+		{
+			name: "headers that differ by more than case",
+			op: []spec.Parameter{
+				*spec.HeaderParam("X-My-Key").Typed("string", ""),
+				*spec.HeaderParam("X_My_Key").Typed("integer", ""),
+			},
+			expected: map[string]string{"header#X-My-Key": "string", "header#X_my_key": "integer"},
+		},
+		{
+			name:     "query parameters are case-sensitive",
+			path:     []spec.Parameter{*spec.QueryParam("ID").Typed("string", "")},
+			op:       []spec.Parameter{*spec.QueryParam("id").Typed("integer", "")},
+			expected: map[string]string{"query#ID": "string", "query#id": "integer"},
+		},
+		{
+			name:     "the operation replaces a parameter with another go-name extension",
+			path:     []spec.Parameter{withGoName(spec.QueryParam("my-key").Typed("string", ""), "X")},
+			op:       []spec.Parameter{*spec.QueryParam("my-key").Typed("integer", "")},
+			expected: map[string]string{"query#my-key": "integer"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			op := spec.NewOperation(opID)
+			op.Parameters = tc.op
+			an := New(&spec.Swagger{SwaggerProps: spec.SwaggerProps{
+				Parameters: map[string]spec.Parameter{
+					"dash":       *spec.QueryParam("my-key").Typed("string", ""),
+					"underscore": *spec.QueryParam("my_key").Typed("integer", ""),
+				},
+				Paths: &spec.Paths{Paths: map[string]spec.PathItem{
+					"/items": {PathItemProps: spec.PathItemProps{Get: op, Parameters: tc.path}},
+				}},
+			}})
+
+			actual := make(map[string]string)
+			for key, param := range an.ParamsFor("GET", "/items") {
+				actual[key] = param.Type
+			}
+			assert.Equal(t, tc.expected, actual)
+			assert.Len(t, an.ParametersFor(opID), len(tc.expected))
+		})
+	}
 }
 
 func TestAnalyzer_ParamsAsMapWithCallback(t *testing.T) {
