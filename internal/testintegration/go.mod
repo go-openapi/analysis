@@ -3,7 +3,7 @@ module github.com/go-openapi/analysis/internal/testintegration
 go 1.26.0
 
 require (
-	github.com/go-openapi/analysis v1.1.1
+	github.com/go-openapi/analysis v1.1.2
 	github.com/go-openapi/loads v0.27.0
 	github.com/go-openapi/spec v1.0.5
 	github.com/go-openapi/swag/loading v0.31.0
